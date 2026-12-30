@@ -99,8 +99,15 @@ export const CutoutStudio: React.FC<CutoutStudioProps> = ({
   const [rig, setRig] = useState<JointRig>(DEFAULT_RIG);
   const draggingJointRef = useRef<keyof JointRig | null>(null);
   const rigContainerRef = useRef<HTMLDivElement | null>(null);
+  const bodyScrollRef = useRef<HTMLDivElement | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (bodyScrollRef.current) {
+      bodyScrollRef.current.scrollTop = 0;
+    }
+  }, [step, open]);
 
   const stopCamera = useCallback(() => {
     if (streamRef.current) {
@@ -122,7 +129,7 @@ export const CutoutStudio: React.FC<CutoutStudioProps> = ({
       setHasSelection(false);
       return;
     }
-    const ctx = mask.getContext('2d')!;
+    const ctx = mask.getContext('2d', { willReadFrequently: true })!;
     const data = ctx.getImageData(0, 0, mask.width, mask.height).data;
     let count = 0;
     for (let i = 3; i < data.length; i += 16) {
@@ -137,7 +144,7 @@ export const CutoutStudio: React.FC<CutoutStudioProps> = ({
   const pushUndo = useCallback(() => {
     const mask = maskCanvasRef.current;
     if (!mask) return;
-    const ctx = mask.getContext('2d')!;
+    const ctx = mask.getContext('2d', { willReadFrequently: true })!;
     undoStackRef.current.push(ctx.getImageData(0, 0, mask.width, mask.height));
     if (undoStackRef.current.length > 15) undoStackRef.current.shift();
     setCanUndo(undoStackRef.current.length > 0);
@@ -213,7 +220,7 @@ export const CutoutStudio: React.FC<CutoutStudioProps> = ({
       const src = document.createElement('canvas');
       src.width = w;
       src.height = h;
-      const sCtx = src.getContext('2d')!;
+      const sCtx = src.getContext('2d', { willReadFrequently: true })!;
       sCtx.drawImage(img, 0, 0, w, h);
       sourceCanvasRef.current = src;
       sourceDataUrlRef.current = src.toDataURL('image/jpeg', 0.88);
@@ -221,6 +228,7 @@ export const CutoutStudio: React.FC<CutoutStudioProps> = ({
       const mask = document.createElement('canvas');
       mask.width = w;
       mask.height = h;
+      mask.getContext('2d', { willReadFrequently: true });
       maskCanvasRef.current = mask;
 
       undoStackRef.current = [];
@@ -324,7 +332,7 @@ export const CutoutStudio: React.FC<CutoutStudioProps> = ({
       const mask = maskCanvasRef.current;
       if (!mask) return;
       pushUndo();
-      const ctx = mask.getContext('2d')!;
+      const ctx = mask.getContext('2d', { willReadFrequently: true })!;
       const img = ctx.getImageData(0, 0, mask.width, mask.height);
       const d = img.data;
       for (let i = 0; i < alphaArr.length; i++) {
@@ -525,7 +533,7 @@ export const CutoutStudio: React.FC<CutoutStudioProps> = ({
     const mask = maskCanvasRef.current;
     if (!mask) return;
     pushUndo();
-    const ctx = mask.getContext('2d')!;
+    const ctx = mask.getContext('2d', { willReadFrequently: true })!;
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, mask.width, mask.height);
     renderCutPreview();
@@ -568,7 +576,7 @@ export const CutoutStudio: React.FC<CutoutStudioProps> = ({
     const comp = document.createElement('canvas');
     comp.width = sw;
     comp.height = sh;
-    const cCtx = comp.getContext('2d')!;
+    const cCtx = comp.getContext('2d', { willReadFrequently: true })!;
     cCtx.drawImage(src, 0, 0);
     cCtx.globalCompositeOperation = 'destination-in';
     if (feather) cCtx.filter = 'blur(1px)';
@@ -680,33 +688,33 @@ export const CutoutStudio: React.FC<CutoutStudioProps> = ({
   const samples = getSamplePhotos();
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-md p-3 sm:p-6">
-      <div className="relative flex flex-col w-full max-w-5xl max-h-[92vh] bg-slate-900 border border-slate-700/80 rounded-2xl shadow-2xl overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-md p-2 sm:p-5">
+      <div className="relative flex flex-col w-full max-w-5xl max-h-[95dvh] bg-slate-900 border border-slate-700/80 rounded-2xl shadow-2xl overflow-hidden">
         {/* Header */}
-        <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-800 bg-slate-900/90">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-cyan-500 to-indigo-600 flex items-center justify-center shadow-lg">
+        <div className="flex items-center justify-between gap-2 px-3.5 sm:px-5 py-3 border-b border-slate-800 bg-slate-900/90 shrink-0">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+            <div className="w-9 h-9 shrink-0 rounded-xl bg-gradient-to-br from-cyan-500 to-indigo-600 flex items-center justify-center shadow-lg">
               <Sparkles className="w-5 h-5 text-white" />
             </div>
-            <div>
-              <h2 className="text-base sm:text-lg font-bold text-white leading-tight">
+            <div className="min-w-0">
+              <h2 className="text-sm sm:text-lg font-bold text-white leading-tight truncate">
                 Студия персонажей из фото
               </h2>
-              <p className="text-xs text-slate-400">
-                {step === 'pick' && 'Загрузи любую картинку, вставь (Ctrl+V) или выбери пример'}
-                {step === 'cut' && 'Шаг 1/2: Выдели нужного человека или персонажа на фото'}
-                {step === 'rig' && 'Шаг 2/2: Расставь суставы (чтобы он ходил и танцевал!) и оживи'}
+              <p className="text-[11px] sm:text-xs text-slate-400 leading-snug line-clamp-2">
+                {step === 'pick' && 'Загрузи фото, сними с камеры или выбери пример'}
+                {step === 'cut' && 'Шаг 1/2: Выдели персонажа на фото'}
+                {step === 'rig' && 'Шаг 2/2: Расставь суставы и оживи героя'}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 shrink-0">
             {step !== 'pick' && (
               <button
                 onClick={() => setStep('pick')}
-                className="px-3 py-1.5 text-xs font-medium text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 rounded-lg transition cursor-pointer"
+                className="px-2.5 py-1.5 text-xs font-medium text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 rounded-lg transition cursor-pointer whitespace-nowrap"
               >
-                Другое фото
+                Другое
               </button>
             )}
             <button
@@ -720,7 +728,7 @@ export const CutoutStudio: React.FC<CutoutStudioProps> = ({
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6">
+        <div ref={bodyScrollRef} className="flex-1 overflow-y-auto p-3 sm:p-5">
           {/* STEP 0: PICK / UPLOAD PHOTO */}
           {step === 'pick' && (
             <div className="flex flex-col gap-6">
@@ -827,72 +835,81 @@ export const CutoutStudio: React.FC<CutoutStudioProps> = ({
 
           {/* STEP 1: CUT OUT CHARACTER */}
           {step === 'cut' && (
-            <div className="flex flex-col lg:flex-row gap-5">
-              {/* Tool sidebar */}
-              <div className="lg:w-64 shrink-0 flex flex-col gap-3">
-                <div className="bg-slate-800/60 border border-slate-700/60 rounded-xl p-3 flex flex-col gap-2">
-                  <div className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">
+            <div className="flex flex-col lg:flex-row gap-3.5 lg:gap-5">
+              {/* Tool sidebar (below canvas on mobile, left sidebar on desktop) */}
+              <div className="order-2 lg:order-1 lg:w-64 shrink-0 flex flex-col gap-3">
+                <div className="bg-slate-800/60 border border-slate-700/60 rounded-xl p-2.5 lg:p-3 flex flex-col gap-2">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                     Инструмент выделения
                   </div>
 
-                  {(
-                    [
-                      {
-                        id: 'lasso',
-                        label: 'Лассо (обвести)',
-                        icon: Lasso,
-                        hint: 'Обведи нужного человека на фото',
-                      },
-                      {
-                        id: 'ai_click',
-                        label: 'ИИ-клик по герою',
-                        icon: Sparkles,
-                        hint: 'Кликни по человеку — ИИ выделит его',
-                      },
-                      {
-                        id: 'wand_erase',
-                        label: 'Палочка: убрать фон',
-                        icon: Wand2,
-                        hint: 'Кликни по фону, чтобы стереть его',
-                      },
-                      {
-                        id: 'wand_keep',
-                        label: 'Палочка: добавить',
-                        icon: UserCheck,
-                        hint: 'Кликни по области, чтобы добавить',
-                      },
-                      {
-                        id: 'brush',
-                        label: 'Кисть (добавить)',
-                        icon: Paintbrush,
-                        hint: 'Закрась пропущенные детали',
-                      },
-                      {
-                        id: 'eraser',
-                        label: 'Ластик (стереть)',
-                        icon: Eraser,
-                        hint: 'Сотри лишние куски фона',
-                      },
-                    ] as const
-                  ).map((t) => {
-                    const Icon = t.icon;
-                    const active = tool === t.id;
-                    return (
-                      <button
-                        key={t.id}
-                        onClick={() => setTool(t.id)}
-                        className={`flex items-center gap-2.5 px-3 py-2 rounded-lg text-left text-sm transition cursor-pointer ${
-                          active
-                            ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-400/60 font-semibold'
-                            : 'bg-slate-900/50 text-slate-300 border border-transparent hover:bg-slate-700/60'
-                        }`}
-                        title={t.hint}
-                      >
-                        <Icon className="w-4 h-4 shrink-0" />
-                        <span className="truncate">{t.label}</span>
-                      </button>
-                    );
-                  })}
+                  <div className="grid grid-cols-2 lg:grid-cols-1 gap-1.5">
+                    {(
+                      [
+                        {
+                          id: 'lasso',
+                          label: 'Лассо',
+                          desktopLabel: 'Лассо (обвести)',
+                          icon: Lasso,
+                          hint: 'Обведи нужного человека на фото',
+                        },
+                        {
+                          id: 'ai_click',
+                          label: 'ИИ-клик',
+                          desktopLabel: 'ИИ-клик по герою',
+                          icon: Sparkles,
+                          hint: 'Кликни по человеку — ИИ выделит его',
+                        },
+                        {
+                          id: 'wand_erase',
+                          label: 'Убрать фон',
+                          desktopLabel: 'Палочка: убрать фон',
+                          icon: Wand2,
+                          hint: 'Кликни по фону, чтобы стереть его',
+                        },
+                        {
+                          id: 'wand_keep',
+                          label: 'Палочка +',
+                          desktopLabel: 'Палочка: добавить',
+                          icon: UserCheck,
+                          hint: 'Кликни по области, чтобы добавить',
+                        },
+                        {
+                          id: 'brush',
+                          label: 'Кисть +',
+                          desktopLabel: 'Кисть (добавить)',
+                          icon: Paintbrush,
+                          hint: 'Закрась пропущенные детали',
+                        },
+                        {
+                          id: 'eraser',
+                          label: 'Ластик',
+                          desktopLabel: 'Ластик (стереть)',
+                          icon: Eraser,
+                          hint: 'Сотри лишние куски фона',
+                        },
+                      ] as const
+                    ).map((t) => {
+                      const Icon = t.icon;
+                      const active = tool === t.id;
+                      return (
+                        <button
+                          key={t.id}
+                          onClick={() => setTool(t.id)}
+                          className={`flex items-center gap-2 px-2.5 py-2 rounded-lg text-left text-xs lg:text-sm transition cursor-pointer ${
+                            active
+                              ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-400/60 font-semibold'
+                              : 'bg-slate-900/50 text-slate-300 border border-transparent hover:bg-slate-700/60'
+                          }`}
+                          title={t.hint}
+                        >
+                          <Icon className="w-4 h-4 shrink-0" />
+                          <span className="truncate lg:hidden">{t.label}</span>
+                          <span className="truncate hidden lg:inline">{t.desktopLabel}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
 
                 {/* Sliders */}
@@ -992,15 +1009,15 @@ export const CutoutStudio: React.FC<CutoutStudioProps> = ({
                 </div>
               </div>
 
-              {/* Main interactive canvas */}
-              <div className="flex-1 flex flex-col gap-3 min-w-0">
-                <div className="relative flex-1 min-h-[340px] max-h-[60vh] checkerboard rounded-2xl border border-slate-700/80 overflow-hidden flex items-center justify-center p-2">
+              {/* Main interactive canvas (shown first on mobile!) */}
+              <div className="order-1 lg:order-2 flex-1 flex flex-col gap-2.5 lg:gap-3 min-w-0">
+                <div className="relative flex-1 min-h-[220px] sm:min-h-[300px] max-h-[45dvh] lg:max-h-[60vh] checkerboard rounded-2xl border border-slate-700/80 overflow-hidden flex items-center justify-center p-2">
                   <canvas
                     ref={displayCanvasRef}
                     onPointerDown={handlePointerDown}
                     onPointerMove={handlePointerMove}
                     onPointerUp={handlePointerUp}
-                    className="max-w-full max-h-[56vh] object-contain cursor-crosshair rounded-lg shadow-xl touch-none"
+                    className="max-w-full max-h-[42dvh] lg:max-h-[56vh] object-contain cursor-crosshair rounded-lg shadow-xl touch-none"
                   />
                   {aiBusy && (
                     <div className="absolute inset-0 bg-slate-950/60 backdrop-blur-xs flex flex-col items-center justify-center gap-2 text-cyan-300">
@@ -1010,14 +1027,14 @@ export const CutoutStudio: React.FC<CutoutStudioProps> = ({
                   )}
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-800/50 border border-slate-700/50 rounded-xl px-4 py-2.5">
-                  <div className="text-xs text-slate-300 flex-1 min-w-[200px]">
+                <div className="flex flex-wrap items-center justify-between gap-2.5 bg-slate-800/50 border border-slate-700/50 rounded-xl px-3 py-2">
+                  <div className="text-[11px] sm:text-xs text-slate-300 flex-1 min-w-[160px]">
                     {statusMsg || 'Выдели персонажа на фото и нажми «Далее».'}
                   </div>
                   <button
                     onClick={proceedToRig}
                     disabled={!hasSelection || aiBusy}
-                    className="px-5 py-2.5 bg-gradient-to-r from-cyan-500 to-blue-500 hover:from-cyan-400 hover:to-blue-400 disabled:opacity-40 disabled:cursor-not-allowed text-slate-950 font-bold text-sm rounded-xl shadow-lg flex items-center gap-2 transition cursor-pointer"
+                    className="w-full sm:w-auto px-4 py-2.5 bg-gradient-to-r from-cyan-500 to-blue-500 hover:from-cyan-400 hover:to-blue-400 disabled:opacity-40 disabled:cursor-not-allowed text-slate-950 font-bold text-xs sm:text-sm rounded-xl shadow-lg flex items-center justify-center gap-2 transition cursor-pointer"
                   >
                     Далее: Оживить персонажа →
                   </button>
@@ -1028,22 +1045,25 @@ export const CutoutStudio: React.FC<CutoutStudioProps> = ({
 
           {/* STEP 2: RIG & SPAWN */}
           {step === 'rig' && (
-            <div className="flex flex-col md:flex-row gap-6 items-start">
+            <div className="flex flex-col md:flex-row gap-4 sm:gap-6 items-start">
               {/* Interactive Skeleton Preview */}
-              <div className="flex-1 w-full flex flex-col items-center gap-3">
-                <div className="w-full checkerboard rounded-2xl border border-slate-700/80 p-5 flex items-center justify-center min-h-[340px]">
+              <div className="flex-1 w-full flex flex-col items-center gap-2.5">
+                <div className="w-full checkerboard rounded-2xl border border-slate-700/80 p-4 flex items-center justify-center min-h-[220px] sm:min-h-[300px]">
                   <div
                     ref={rigContainerRef}
                     onPointerMove={handleRigPointerMove}
                     onPointerUp={() => {
                       draggingJointRef.current = null;
                     }}
+                    onPointerCancel={() => {
+                      draggingJointRef.current = null;
+                    }}
                     onPointerLeave={() => {
                       draggingJointRef.current = null;
                     }}
-                    className="relative select-none touch-none"
+                    className="relative select-none touch-none max-w-full"
                     style={{
-                      width: `${Math.min(300, Math.max(150, (croppedSize.w / croppedSize.h) * 300))}px`,
+                      width: `${Math.min(260, Math.max(140, (croppedSize.w / croppedSize.h) * 240))}px`,
                       aspectRatio: `${croppedSize.w} / ${croppedSize.h}`,
                     }}
                   >
@@ -1095,17 +1115,29 @@ export const CutoutStudio: React.FC<CutoutStudioProps> = ({
                               key={j.key}
                               onPointerDown={(e) => {
                                 e.stopPropagation();
+                                e.currentTarget.setPointerCapture(e.pointerId);
                                 draggingJointRef.current = j.key;
+                              }}
+                              onPointerMove={(e) => {
+                                if (draggingJointRef.current === j.key) {
+                                  handleRigPointerMove(e);
+                                }
+                              }}
+                              onPointerUp={() => {
+                                draggingJointRef.current = null;
                               }}
                               style={{
                                 left: `${pt.x * 100}%`,
                                 top: `${pt.y * 100}%`,
-                                backgroundColor: j.color,
                               }}
-                              className="group absolute -translate-x-1/2 -translate-y-1/2 w-5 h-5 rounded-full border-2 border-white shadow-md cursor-grab active:cursor-grabbing hover:scale-125 transition-transform"
+                              className="group absolute -translate-x-1/2 -translate-y-1/2 w-10 h-10 flex items-center justify-center cursor-grab active:cursor-grabbing touch-none"
                               title={j.label}
                             >
-                              <span className="pointer-events-none absolute left-1/2 -top-6 -translate-x-1/2 whitespace-nowrap px-1.5 py-0.5 rounded bg-slate-950/90 text-[10px] text-white opacity-85 group-hover:opacity-100">
+                              <span
+                                style={{ backgroundColor: j.color }}
+                                className="w-5 h-5 rounded-full border-2 border-white shadow-md group-hover:scale-125 transition-transform"
+                              />
+                              <span className="pointer-events-none absolute left-1/2 -top-4 -translate-x-1/2 whitespace-nowrap px-1.5 py-0.5 rounded bg-slate-950/90 text-[10px] text-white opacity-90 group-hover:opacity-100">
                                 {j.label}
                               </span>
                             </div>
@@ -1133,7 +1165,7 @@ export const CutoutStudio: React.FC<CutoutStudioProps> = ({
                     value={charName}
                     onChange={(e) => setCharName(e.target.value)}
                     placeholder="Например: Саша, Кот, Босс..."
-                    className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-xl text-sm text-white focus:outline-none focus:border-cyan-400"
+                    className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-xl text-base sm:text-sm text-white focus:outline-none focus:border-cyan-400"
                   />
                 </div>
 

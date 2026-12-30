@@ -1,12 +1,15 @@
 import React from 'react';
+import { X } from 'lucide-react';
 import type { ToolId } from '../types';
 
 interface ToolbarProps {
   activeTool: ToolId;
   onSelectTool: (tool: ToolId) => void;
+  variant?: 'sidebar' | 'sheet';
+  onClose?: () => void;
 }
 
-interface ToolDef {
+export interface ToolDef {
   id: ToolId;
   emoji: string;
   label: string;
@@ -14,9 +17,9 @@ interface ToolDef {
   group: 'basic' | 'chaos' | 'fun';
 }
 
-const TOOLS: ToolDef[] = [
+export const TOOLS: ToolDef[] = [
   // Basic
-  { id: 'grab', emoji: '✋', label: 'Рука', hint: 'Хватать, таскать и швырять (ПКМ / 2x клик — меню героя)', group: 'basic' },
+  { id: 'grab', emoji: '✋', label: 'Рука', hint: 'Хватать, таскать и швырять (удержание / 2x тап — меню героя)', group: 'basic' },
   { id: 'rope', emoji: '🪢', label: 'Верёвка', hint: 'Протяни от объекта к объекту, чтобы связать', group: 'basic' },
   { id: 'spring', emoji: '🌀', label: 'Пружина', hint: 'Эластичная прыгучая связь между объектами', group: 'basic' },
   { id: 'pin', emoji: '📌', label: 'Гвоздь', hint: 'Прибить персонажа или предмет в воздухе', group: 'basic' },
@@ -39,23 +42,45 @@ const TOOLS: ToolDef[] = [
   { id: 'delete', emoji: '🗑️', label: 'Удалить', hint: 'Кликни по объекту или верёвке, чтобы убрать', group: 'fun' },
 ];
 
-export const Toolbar: React.FC<ToolbarProps> = ({ activeTool, onSelectTool }) => {
+export function getToolDef(id: ToolId): ToolDef {
+  return TOOLS.find((t) => t.id === id) ?? TOOLS[0];
+}
+
+export const Toolbar: React.FC<ToolbarProps> = ({
+  activeTool,
+  onSelectTool,
+  variant = 'sidebar',
+  onClose,
+}) => {
+  const isSheet = variant === 'sheet';
+
   const renderGroup = (group: ToolDef['group'], title: string) => (
-    <div className="flex flex-col gap-1">
-      <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 px-1.5 pt-1">
+    <div className="flex flex-col gap-1.5">
+      <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 px-1 pt-1">
         {title}
       </div>
-      <div className="grid grid-cols-2 gap-1">
+      <div
+        className={
+          isSheet
+            ? 'grid grid-cols-4 sm:grid-cols-6 gap-1.5'
+            : 'grid grid-cols-2 gap-1'
+        }
+      >
         {TOOLS.filter((t) => t.group === group).map((t) => {
           const active = activeTool === t.id;
           return (
             <button
               key={t.id}
-              onClick={() => onSelectTool(t.id)}
+              onClick={() => {
+                onSelectTool(t.id);
+                if (isSheet) onClose?.();
+              }}
               title={t.hint}
-              className={`group flex flex-col items-center justify-center py-1.5 px-1 rounded-xl border text-center transition cursor-pointer ${
+              className={`group flex flex-col items-center justify-center py-2 px-1 rounded-xl border text-center transition cursor-pointer ${
+                isSheet ? 'min-h-[52px]' : 'py-1.5'
+              } ${
                 active
-                  ? 'bg-cyan-500/25 border-cyan-400 text-white shadow-[0_0_12px_rgba(34,211,238,0.3)] scale-[1.03]'
+                  ? 'bg-cyan-500/25 border-cyan-400 text-white shadow-[0_0_12px_rgba(34,211,238,0.3)] scale-[1.02]'
                   : 'bg-slate-800/60 border-slate-700/50 text-slate-300 hover:bg-slate-700/80 hover:text-white'
               }`}
             >
@@ -70,23 +95,48 @@ export const Toolbar: React.FC<ToolbarProps> = ({ activeTool, onSelectTool }) =>
     </div>
   );
 
-  const activeInfo = TOOLS.find((t) => t.id === activeTool);
+  const activeInfo = getToolDef(activeTool);
+
+  if (isSheet) {
+    return (
+      <div className="w-full max-h-[75dvh] bg-slate-900 border-t border-slate-700/80 rounded-t-2xl shadow-2xl flex flex-col overflow-hidden pb-safe px-safe">
+        <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-800 shrink-0">
+          <div className="min-w-0">
+            <div className="font-bold text-sm text-white">🛠️ Инструменты</div>
+            <div className="text-[11px] text-cyan-300 truncate">
+              {activeInfo.emoji} {activeInfo.label} — {activeInfo.hint}
+            </div>
+          </div>
+          <button
+            onClick={onClose}
+            className="p-2 text-slate-400 hover:text-white rounded-xl cursor-pointer shrink-0"
+            title="Закрыть"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+        <div className="flex-1 overflow-y-auto p-3 flex flex-col gap-2.5">
+          {renderGroup('basic', 'Базовые')}
+          {renderGroup('chaos', 'Стихии')}
+          {renderGroup('fun', 'Веселье')}
+        </div>
+      </div>
+    );
+  }
 
   return (
-    <aside className="w-36 sm:w-40 shrink-0 h-full bg-slate-900/90 backdrop-blur-md border-r border-slate-800 flex flex-col overflow-hidden z-20">
+    <aside className="hidden lg:flex w-40 shrink-0 h-full bg-slate-900/90 backdrop-blur-md border-r border-slate-800 flex-col overflow-hidden z-20">
       <div className="flex-1 overflow-y-auto p-2 flex flex-col gap-2">
         {renderGroup('basic', 'Базовые')}
         {renderGroup('chaos', 'Стихии')}
         {renderGroup('fun', 'Веселье')}
       </div>
-      {activeInfo && (
-        <div className="p-2.5 bg-slate-950/90 border-t border-slate-800 text-[11px] text-slate-300 leading-snug">
-          <div className="font-semibold text-cyan-300 mb-0.5">
-            {activeInfo.emoji} {activeInfo.label}
-          </div>
-          {activeInfo.hint}
+      <div className="p-2.5 bg-slate-950/90 border-t border-slate-800 text-[11px] text-slate-300 leading-snug">
+        <div className="font-semibold text-cyan-300 mb-0.5">
+          {activeInfo.emoji} {activeInfo.label}
         </div>
-      )}
+        {activeInfo.hint}
+      </div>
     </aside>
   );
 };

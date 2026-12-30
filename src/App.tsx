@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Sparkles } from 'lucide-react';
 import { CutoutStudio } from './components/CutoutStudio';
 import { InspectorPopover } from './components/InspectorPopover';
 import { RosterPanel } from './components/RosterPanel';
-import { Toolbar } from './components/Toolbar';
+import { getToolDef, Toolbar } from './components/Toolbar';
 import { TopBar } from './components/TopBar';
 import { SandboxEngine } from './engine/SandboxEngine';
 import {
@@ -46,6 +47,7 @@ export const App: React.FC = () => {
   const [speechInput, setSpeechInput] = useState('');
   const [toast, setToast] = useState<string | null>(null);
   const [showTip, setShowTip] = useState(true);
+  const [mobileSheet, setMobileSheet] = useState<'tools' | 'chars' | 'props' | null>(null);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -102,8 +104,15 @@ export const App: React.FC = () => {
     const onResize = () => eng.resize();
     window.addEventListener('resize', onResize);
 
+    const parent = canvas.parentElement;
+    const ro = parent && typeof ResizeObserver !== 'undefined'
+      ? new ResizeObserver(() => eng.resize())
+      : null;
+    if (ro && parent) ro.observe(parent);
+
     return () => {
       window.removeEventListener('resize', onResize);
+      ro?.disconnect();
       eng.destroy();
       engineRef.current = null;
     };
@@ -348,20 +357,21 @@ export const App: React.FC = () => {
 
           {/* Dismissible Onboarding Hint */}
           {showTip && (
-            <div className="absolute bottom-3 left-1/2 -translate-x-1/2 max-w-[92%] bg-slate-900/85 backdrop-blur-md border border-slate-700/80 rounded-2xl px-4 py-2 flex items-center gap-3 shadow-xl">
-              <span className="text-xs text-slate-200">
-                💡 <b>Совет:</b> Перетащи своё фото прямо на экран или нажми{' '}
+            <div className="absolute bottom-2.5 left-1/2 -translate-x-1/2 w-[94%] max-w-xl bg-slate-900/85 backdrop-blur-md border border-slate-700/80 rounded-2xl px-3 py-2 flex items-center justify-between gap-2.5 shadow-xl">
+              <span className="text-[11px] sm:text-xs text-slate-200 leading-snug">
+                💡 <span className="hidden lg:inline"><b>Совет:</b> Перетащи своё фото прямо на экран или нажми{' '}</span>
                 <button
                   onClick={() => setStudioOpen(true)}
                   className="text-cyan-400 underline font-semibold cursor-pointer"
                 >
                   «Вырезать с фото!»
                 </button>
-                . Правый клик (или двойной клик) по герою — шапки, речь и размер!
+                <span className="lg:hidden">. Удерживай или 2× тап по герою — шапки, речь и размер!</span>
+                <span className="hidden lg:inline">. Правый клик (или двойной клик) по герою — шапки, речь и размер!</span>
               </span>
               <button
                 onClick={() => setShowTip(false)}
-                className="text-slate-400 hover:text-white text-xs font-bold px-1 cursor-pointer"
+                className="text-slate-400 hover:text-white text-xs font-bold p-1 shrink-0 cursor-pointer"
                 title="Скрыть подсказку"
               >
                 ✕
@@ -378,6 +388,101 @@ export const App: React.FC = () => {
           onSpawnProp={(prop) => engineRef.current?.spawnProp(prop)}
         />
       </div>
+
+      {/* Mobile Bottom Dock (< lg) */}
+      <nav className="lg:hidden shrink-0 bg-slate-900/95 backdrop-blur-md border-t border-slate-800 pb-safe px-safe z-30">
+        <div className="px-2 py-1.5 grid grid-cols-4 gap-1.5">
+          {(() => {
+            const curTool = getToolDef(activeTool);
+            return (
+              <button
+                onClick={() => setMobileSheet((s) => (s === 'tools' ? null : 'tools'))}
+                className={`min-h-[42px] px-1.5 py-1 rounded-xl border flex flex-col items-center justify-center transition cursor-pointer ${
+                  mobileSheet === 'tools'
+                    ? 'bg-cyan-500/25 border-cyan-400 text-white'
+                    : 'bg-slate-800/80 border-slate-700/80 text-slate-200'
+                }`}
+              >
+                <span className="text-base leading-none">{curTool.emoji}</span>
+                <span className="text-[10px] font-semibold leading-tight mt-0.5 truncate max-w-full">
+                  {curTool.label}
+                </span>
+              </button>
+            );
+          })()}
+
+          <button
+            onClick={() => {
+              setMobileSheet(null);
+              setStudioOpen(true);
+            }}
+            className="min-h-[42px] px-1.5 py-1 rounded-xl bg-gradient-to-r from-cyan-500 via-blue-500 to-indigo-500 text-white font-bold flex flex-col items-center justify-center shadow shadow-cyan-500/20 active:scale-95 transition cursor-pointer"
+          >
+            <Sparkles className="w-4 h-4 leading-none" />
+            <span className="text-[10px] font-bold leading-tight mt-0.5 truncate max-w-full">
+              С фото!
+            </span>
+          </button>
+
+          <button
+            onClick={() => setMobileSheet((s) => (s === 'chars' ? null : 'chars'))}
+            className={`min-h-[42px] px-1.5 py-1 rounded-xl border flex flex-col items-center justify-center transition cursor-pointer ${
+              mobileSheet === 'chars'
+                ? 'bg-cyan-500/25 border-cyan-400 text-white'
+                : 'bg-slate-800/80 border-slate-700/80 text-slate-200'
+            }`}
+          >
+            <span className="text-base leading-none">🧍</span>
+            <span className="text-[10px] font-semibold leading-tight mt-0.5 truncate max-w-full">
+              Герои ({characters.length})
+            </span>
+          </button>
+
+          <button
+            onClick={() => setMobileSheet((s) => (s === 'props' ? null : 'props'))}
+            className={`min-h-[42px] px-1.5 py-1 rounded-xl border flex flex-col items-center justify-center transition cursor-pointer ${
+              mobileSheet === 'props'
+                ? 'bg-amber-500/25 border-amber-400 text-white'
+                : 'bg-slate-800/80 border-slate-700/80 text-slate-200'
+            }`}
+          >
+            <span className="text-base leading-none">🎁</span>
+            <span className="text-[10px] font-semibold leading-tight mt-0.5 truncate max-w-full">
+              Предметы
+            </span>
+          </button>
+        </div>
+      </nav>
+
+      {/* Mobile Collapsible Bottom Sheet (< lg) */}
+      {mobileSheet && (
+        <div
+          onClick={() => setMobileSheet(null)}
+          className="lg:hidden fixed inset-0 z-40 bg-slate-950/55 backdrop-blur-[2px] flex flex-col justify-end"
+        >
+          <div onClick={(e) => e.stopPropagation()} className="w-full">
+            {mobileSheet === 'tools' ? (
+              <Toolbar
+                variant="sheet"
+                activeTool={activeTool}
+                onSelectTool={handleSelectTool}
+                onClose={() => setMobileSheet(null)}
+              />
+            ) : (
+              <RosterPanel
+                variant="sheet"
+                initialTab={mobileSheet === 'props' ? 'props' : 'chars'}
+                characters={characters}
+                onOpenStudio={() => setStudioOpen(true)}
+                onSpawnCharacter={(bp) => engineRef.current?.spawnCharacter(bp)}
+                onDeleteBlueprint={handleDeleteBlueprint}
+                onSpawnProp={(prop) => engineRef.current?.spawnProp(prop)}
+                onClose={() => setMobileSheet(null)}
+              />
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Right-click / Double-click Entity Inspector */}
       <InspectorPopover
@@ -438,7 +543,7 @@ export const App: React.FC = () => {
                 value={speechInput}
                 onChange={(e) => setSpeechInput(e.target.value)}
                 placeholder="Напиши любую фразу..."
-                className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-sm text-white focus:outline-none focus:border-cyan-400"
+                className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-base sm:text-sm text-white focus:outline-none focus:border-cyan-400"
               />
               <div className="flex gap-2">
                 <button

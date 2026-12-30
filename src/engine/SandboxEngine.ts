@@ -139,6 +139,9 @@ export class SandboxEngine {
   private linkStartLocal: Point2D | null = null;
   private linkStartWorld: Point2D | null = null;
   private toolActionCooldown = 0;
+  private longPressTimer: number | null = null;
+  private lastTapTime = 0;
+  private lastTapPos: Point2D = { x: 0, y: 0 };
 
   // Visual juice
   private shakeIntensity = 0;
@@ -149,6 +152,7 @@ export class SandboxEngine {
   private fpsFrames = 0;
   private currentFps = 60;
   private lastStatsPush = 0;
+  private physicsAccumMs = 0;
 
   // Callbacks to React UI
   private onStats?: (stats: SandboxStats) => void;
@@ -181,6 +185,7 @@ export class SandboxEngine {
   }
 
   public destroy() {
+    this.clearLongPress();
     if (this.rafId !== null) {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
@@ -190,19 +195,106 @@ export class SandboxEngine {
     Engine.clear(this.engine);
   }
 
+  private clearLongPress() {
+    if (this.longPressTimer !== null) {
+      window.clearTimeout(this.longPressTimer);
+      this.longPressTimer = null;
+    }
+  }
+
   public resize() {
     const parent = this.canvas.parentElement;
     if (!parent) return;
     const rect = parent.getBoundingClientRect();
+    if (rect.width < 10 || rect.height < 10) return;
     this.dpr = Math.min(window.devicePixelRatio || 1, 2);
-    this.width = Math.max(320, Math.floor(rect.width));
-    this.height = Math.max(240, Math.floor(rect.height));
+    this.width = Math.max(160, Math.floor(rect.width));
+    this.height = Math.max(160, Math.floor(rect.height));
     this.canvas.width = Math.floor(this.width * this.dpr);
     this.canvas.height = Math.floor(this.height * this.dpr);
     this.canvas.style.width = `${this.width}px`;
     this.canvas.style.height = `${this.height}px`;
 
     this.rebuildWalls();
+    this.clampEntitiesToBounds();
+  }
+
+  private clampEntitiesToBounds() {
+    const padX = 24;
+    const padTop = 20;
+    const padBottom = 16;
+    const maxX = Math.max(padX + 20, this.width - padX);
+    const maxY = Math.max(padTop + 20, this.height - padBottom);
+
+    for (const ch of this.characters) {
+      const bodies = Composite.allBodies(ch.composite);
+      if (bodies.length === 0) continue;
+      let minX = Infinity;
+      let maxBX = -Infinity;
+      let minY = Infinity;
+      let maxBY = -Infinity;
+      for (const b of bodies) {
+        if (b.bounds.min.x < minX) minX = b.bounds.min.x;
+        if (b.bounds.max.x > maxBX) maxBX = b.bounds.max.x;
+        if (b.bounds.min.y < minY) minY = b.bounds.min.y;
+        if (b.bounds.max.y > maxBY) maxBY = b.bounds.max.y;
+      }
+      let dx = 0;
+      let dy = 0;
+      if (maxBX > maxX) dx = maxX - maxBX;
+      if (minX + dx < padX) dx = padX - minX;
+      if (maxBY > maxY) dy = maxY - maxBY;
+      if (minY + dy < padTop) dy = padTop - minY;
+
+      if (dx !== 0 || dy !== 0) {
+        Composite.translate(ch.composite, { x: dx, y: dy });
+        for (const b of bodies) {
+          Body.setVelocity(b, { x: b.velocity.x * 0.25, y: Math.min(b.velocity.y, 0) });
+        }
+        if (ch.pinnedConstraint?.pointA) {
+          ch.pinnedConstraint.pointA.x = Math.max(padX, Math.min(maxX, ch.pinnedConstraint.pointA.x + dx));
+          ch.pinnedConstraint.pointA.y = Math.max(padTop, Math.min(maxY, ch.pinnedConstraint.pointA.y + dy));
+        }
+      }
+    }
+
+    for (const prop of this.props) {
+      const bodies = prop.composite ? Composite.allBodies(prop.composite) : [prop.body];
+      let minX = Infinity;
+      let maxBX = -Infinity;
+      let minY = Infinity;
+      let maxBY = -Infinity;
+      for (const b of bodies) {
+        if (b.bounds.min.x < minX) minX = b.bounds.min.x;
+        if (b.bounds.max.x > maxBX) maxBX = b.bounds.max.x;
+        if (b.bounds.min.y < minY) minY = b.bounds.min.y;
+        if (b.bounds.max.y > maxBY) maxBY = b.bounds.max.y;
+      }
+      let dx = 0;
+      let dy = 0;
+      if (maxBX > maxX) dx = maxX - maxBX;
+      if (minX + dx < padX) dx = padX - minX;
+      if (maxBY > maxY) dy = maxY - maxBY;
+      if (minY + dy < padTop) dy = padTop - minY;
+
+      if (dx !== 0 || dy !== 0) {
+        if (prop.composite) {
+          Composite.translate(prop.composite, { x: dx, y: dy });
+        } else {
+          Body.setPosition(prop.body, {
+            x: prop.body.position.x + dx,
+            y: prop.body.position.y + dy,
+          });
+        }
+        if (!prop.body.isStatic) {
+          Body.setVelocity(prop.body, { x: prop.body.velocity.x * 0.25, y: Math.min(prop.body.velocity.y, 0) });
+        }
+        if (prop.pinnedConstraint?.pointA) {
+          prop.pinnedConstraint.pointA.x = Math.max(padX, Math.min(maxX, prop.pinnedConstraint.pointA.x + dx));
+          prop.pinnedConstraint.pointA.y = Math.max(padTop, Math.min(maxY, prop.pinnedConstraint.pointA.y + dy));
+        }
+      }
+    }
   }
 
   private rebuildWalls() {
@@ -349,7 +441,8 @@ export class SandboxEngine {
     const spawnX = x ?? this.width * (0.25 + Math.random() * 0.5);
     const spawnY = y ?? Math.min(this.height * 0.45, 220 + Math.random() * 120);
 
-    const baseHeight = 148;
+    const minDim = Math.min(this.width, this.height);
+    const baseHeight = Math.round(Math.max(96, Math.min(148, minDim * 0.38)));
     const targetH = baseHeight * scale;
     const aspect = bp.width / Math.max(1, bp.height);
     const targetW = targetH * aspect;
@@ -1361,6 +1454,7 @@ export class SandboxEngine {
   }
 
   public handlePointerDown(clientX: number, clientY: number, button = 0) {
+    this.clearLongPress();
     const pt = this.getLocalPoint(clientX, clientY);
     this.pointer = pt;
     this.pointerStart = { ...pt };
@@ -1376,6 +1470,40 @@ export class SandboxEngine {
     this.onSelectEntity?.(null);
 
     const body = this.queryBodyAt(pt.x, pt.y, true);
+
+    // Touch-friendly double-tap & long-press to inspect entities in grab mode
+    if (this.tool === 'grab' && body) {
+      const now = performance.now();
+      const tapDist = Math.hypot(pt.x - this.lastTapPos.x, pt.y - this.lastTapPos.y);
+      if (now - this.lastTapTime < 340 && tapDist < 32) {
+        this.lastTapTime = 0;
+        this.pointerDown = false;
+        this.selectEntityAt(pt.x, pt.y, clientX, clientY);
+        return;
+      }
+      this.lastTapTime = now;
+      this.lastTapPos = { ...pt };
+
+      this.longPressTimer = window.setTimeout(() => {
+        this.longPressTimer = null;
+        if (!this.pointerDown) return;
+        const moved = Math.hypot(
+          this.pointer.x - this.pointerStart.x,
+          this.pointer.y - this.pointerStart.y
+        );
+        if (moved < 14) {
+          if (this.grabConstraint) {
+            Composite.remove(this.engine.world, this.grabConstraint);
+            this.grabConstraint = null;
+          }
+          this.grabbedBody = null;
+          this.pointerDown = false;
+          this.selectEntityAt(this.pointer.x, this.pointer.y, clientX, clientY);
+        }
+      }, 480);
+    } else {
+      this.lastTapTime = 0;
+    }
 
     switch (this.tool) {
       case 'grab': {
@@ -1565,6 +1693,13 @@ export class SandboxEngine {
     const pt = this.getLocalPoint(clientX, clientY);
     this.pointer = pt;
 
+    if (
+      this.longPressTimer !== null &&
+      Math.hypot(pt.x - this.pointerStart.x, pt.y - this.pointerStart.y) > 12
+    ) {
+      this.clearLongPress();
+    }
+
     if (this.grabConstraint) {
       this.grabConstraint.pointA = { ...pt };
     } else if (this.pointerDown && this.tool === 'grab' && this.grabbedBody?.isStatic) {
@@ -1573,6 +1708,7 @@ export class SandboxEngine {
   }
 
   public handlePointerUp(clientX: number, clientY: number) {
+    this.clearLongPress();
     const pt = this.getLocalPoint(clientX, clientY);
     this.pointer = pt;
 
@@ -2358,7 +2494,13 @@ export class SandboxEngine {
         this.updateActiveTool(dt);
         this.updateCharacters(dt);
         this.updateProps(dt);
-        Engine.update(this.engine, dt * 1000);
+        const fixedStepMs = 1000 / 60;
+        this.engine.timing.timeScale = this.slowMo ? 0.28 : 1;
+        this.physicsAccumMs = Math.min(50, this.physicsAccumMs + rawDt * 1000);
+        while (this.physicsAccumMs >= fixedStepMs) {
+          Engine.update(this.engine, fixedStepMs);
+          this.physicsAccumMs -= fixedStepMs;
+        }
         this.updateParticles(dt);
       }
 
